@@ -17,10 +17,10 @@ class StockData:
     def __init__(self):
         # 处理打包后的路径
         if getattr(sys, 'frozen', False):
-            # 打包后：资源在临时解压目录
+            # 打包后：从sys._MEIPASS读取
             base_dir = sys._MEIPASS
         else:
-            # 开发环境
+            # 开发环境：当前目录
             base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
         self.cache_file = Path(base_dir) / "stock_list.json"
