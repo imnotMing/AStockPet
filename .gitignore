@@ -1,0 +1,17 @@
+# Python缓存
+__pycache__/
+*.pyc
+
+# 打包文件
+build/
+dist/
+*.spec
+
+# 数据库
+*.db
+
+# IDE
+.idea/
+
+# 虚拟环境
+.venv/
