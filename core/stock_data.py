@@ -1,37 +1,51 @@
-import requests
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+股票数据库 - 支持打包后运行
+"""
+
 import json
+import sys
+import os
 from pathlib import Path
 
 
 class StockData:
-    """股票数据库 - 多接口联网搜索"""
+    """股票数据库"""
 
     def __init__(self):
-        self.cache_file = Path("stock_list.json")
+        # 处理打包后的路径
+        if getattr(sys, 'frozen', False):
+            # 打包后：资源在临时解压目录
+            base_dir = sys._MEIPASS
+        else:
+            # 开发环境
+            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+        self.cache_file = Path(base_dir) / "stock_list.json"
         self.stocks = []
         self.stock_dict = {}
         self.name_dict = {}
         self.pinyin_dict = {}
         self.pinyin_initial_dict = {}
 
-        self.headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            'Accept': '*/*',
-        }
-
         self.load_cache()
         self.build_index()
 
     def load_cache(self):
+        """加载缓存"""
         if self.cache_file.exists():
             try:
                 with open(self.cache_file, 'r', encoding='utf-8') as f:
                     data = json.load(f)
                     self.stocks = data.get('stocks', [])
+                    print(f"已加载 {len(self.stocks)} 只股票")
             except:
                 self.stocks = []
 
     def save_cache(self):
+        """保存缓存"""
         try:
             data = {'stocks': self.stocks}
             with open(self.cache_file, 'w', encoding='utf-8') as f:
@@ -40,6 +54,7 @@ class StockData:
             pass
 
     def build_index(self):
+        """构建索引"""
         self.stock_dict = {}
         self.name_dict = {}
         self.pinyin_dict = {}
@@ -91,167 +106,6 @@ class StockData:
             return '北交所'
         return '其他'
 
-    def search_online(self, query, limit=10):
-        """在线搜索 - 尝试多个接口"""
-        methods = [
-            self._search_ths,
-            self._search_eastmoney,
-            self._search_sina,
-            self._search_tencent,
-        ]
-
-        for method in methods:
-            try:
-                results = method(query, limit)
-                if results:
-                    return results
-            except:
-                continue
-
-        return []
-
-    def _search_ths(self, query, limit):
-        """同花顺搜索"""
-        try:
-            url = "https://search.10jqka.com.cn/gateway/urp/v7/landing/getDataList"
-            params = {
-                'query': query,
-                'type': 'stock',
-                'page': '1',
-                'size': str(limit),
-            }
-
-            response = requests.get(url, params=params, headers=self.headers, timeout=10)
-            response.encoding = 'utf-8'
-            data = response.json()
-
-            results = []
-            if data.get('data') and data['data'].get('list'):
-                for item in data['data']['list']:
-                    code = str(item.get('code', ''))
-                    name = str(item.get('name', ''))
-
-                    if code and name and len(code) == 6 and code.isdigit():
-                        if any('\u4e00' <= ch <= '\u9fff' for ch in name):
-                            results.append({
-                                'code': code,
-                                'name': name,
-                                'match_type': '在线',
-                                'board': self.get_board_type(code),
-                            })
-                            if len(results) >= limit:
-                                break
-            return results
-        except:
-            return []
-
-    def _search_eastmoney(self, query, limit):
-        """东方财富搜索"""
-        try:
-            url = "https://searchapi.eastmoney.com/api/suggest/get"
-            params = {
-                'input': query,
-                'type': '14',
-                'token': 'D43BF722C8E33BDC906FB84D85E326E8',
-                'count': str(limit),
-            }
-
-            response = requests.get(url, params=params, headers=self.headers, timeout=10)
-            response.encoding = 'utf-8'
-            data = response.json()
-
-            results = []
-            if data.get('QuotationCodeTable') and data['QuotationCodeTable'].get('Data'):
-                for item in data['QuotationCodeTable']['Data']:
-                    code = str(item.get('Code', ''))
-                    name = str(item.get('Name', ''))
-
-                    if code and name and len(code) == 6 and code.isdigit():
-                        if any('\u4e00' <= ch <= '\u9fff' for ch in name):
-                            results.append({
-                                'code': code,
-                                'name': name,
-                                'match_type': '在线',
-                                'board': self.get_board_type(code),
-                            })
-                            if len(results) >= limit:
-                                break
-            return results
-        except:
-            return []
-
-    def _search_sina(self, query, limit):
-        """新浪搜索"""
-        try:
-            url = f"https://suggest3.sinajs.cn/suggest/type=11,12,13,14,15&key={query}"
-            response = requests.get(url, headers=self.headers, timeout=10)
-            response.encoding = 'gbk'
-            text = response.text
-
-            results = []
-            if '=' in text:
-                data_part = text.split('=', 1)[1].strip().strip(';').strip('"')
-                if data_part:
-                    items = data_part.split(',')
-                    for item in items:
-                        parts = item.split('_')
-                        if len(parts) >= 2:
-                            code = parts[0].strip()
-                            name = parts[1].strip()
-
-                            if code and name and len(code) == 6 and code.isdigit():
-                                if any('\u4e00' <= ch <= '\u9fff' for ch in name):
-                                    results.append({
-                                        'code': code,
-                                        'name': name,
-                                        'match_type': '在线',
-                                        'board': self.get_board_type(code),
-                                    })
-                                    if len(results) >= limit:
-                                        break
-            return results
-        except:
-            return []
-
-    def _search_tencent(self, query, limit):
-        """腾讯搜索"""
-        try:
-            url = "https://smartbox.gtimg.cn/s3/"
-            full_url = f"{url}?v=2&q={requests.utils.quote(query)}&t=all"
-
-            response = requests.get(full_url, headers=self.headers, timeout=10)
-            content = response.content
-            text = content.decode('gbk', errors='ignore')
-
-            results = []
-            if '=' in text:
-                data_str = text.split('=', 1)[1].strip().strip('"')
-                items = data_str.split('^')
-
-                for item in items:
-                    if not item:
-                        continue
-                    parts = item.split('~')
-                    if len(parts) >= 3:
-                        code = parts[1].strip()
-                        name = parts[2].strip()
-
-                        if (code and name and len(code) == 6 and code.isdigit() and
-                                any('\u4e00' <= ch <= '\u9fff' for ch in name) and
-                                not name.startswith(('基金', '债券', 'ETF', 'LOF'))):
-
-                            results.append({
-                                'code': code,
-                                'name': name,
-                                'match_type': '在线',
-                                'board': self.get_board_type(code),
-                            })
-                            if len(results) >= limit:
-                                break
-            return results
-        except:
-            return []
-
     def search(self, query, limit=10):
         """搜索股票"""
         if not query:
@@ -262,7 +116,7 @@ class StockData:
         query_lower = query.lower()
         results = []
 
-        # 本地搜索
+        # 代码精确匹配
         if query_upper in self.stock_dict:
             results.append({
                 'code': query_upper,
@@ -271,6 +125,7 @@ class StockData:
                 'board': self.get_board_type(query_upper),
             })
 
+        # 名称精确匹配
         if query in self.name_dict:
             code = self.name_dict[query]
             if code not in [r['code'] for r in results]:
@@ -281,16 +136,29 @@ class StockData:
                     'board': self.get_board_type(code),
                 })
 
+        # 名称包含匹配
         for stock in self.stocks:
             if query in stock.get('name', '') and len(results) < limit:
                 if stock['code'] not in [r['code'] for r in results]:
                     results.append({
                         'code': stock['code'],
                         'name': stock['name'],
-                        'match_type': '本地',
+                        'match_type': '名称包含',
                         'board': self.get_board_type(stock['code']),
                     })
 
+        # 代码前缀匹配
+        for code, name in self.stock_dict.items():
+            if code.startswith(query_upper) and len(results) < limit:
+                if code not in [r['code'] for r in results]:
+                    results.append({
+                        'code': code,
+                        'name': name,
+                        'match_type': '代码前缀',
+                        'board': self.get_board_type(code),
+                    })
+
+        # 拼音匹配
         if query_lower in self.pinyin_dict:
             code = self.pinyin_dict[query_lower]
             if code not in [r['code'] for r in results]:
@@ -301,6 +169,7 @@ class StockData:
                     'board': self.get_board_type(code),
                 })
 
+        # 拼音首字母匹配
         if query_lower in self.pinyin_initial_dict:
             code = self.pinyin_initial_dict[query_lower]
             if code not in [r['code'] for r in results]:
@@ -310,19 +179,6 @@ class StockData:
                     'match_type': '首字母',
                     'board': self.get_board_type(code),
                 })
-
-        # 在线搜索
-        if len(results) < limit:
-            online_results = self.search_online(query, limit - len(results))
-
-            for online in online_results:
-                if online['code'] not in [r['code'] for r in results]:
-                    results.append(online)
-                    self.stocks.append({'code': online['code'], 'name': online['name']})
-
-            if online_results:
-                self.build_index()
-                self.save_cache()
 
         return results[:limit]
 

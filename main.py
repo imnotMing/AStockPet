@@ -3,6 +3,7 @@
 
 import sys
 import time
+import os
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
 from PySide6.QtGui import QAction
 
@@ -25,7 +26,6 @@ class AStockPet:
 
         self.worker = None
 
-        # 连接桌宠信号
         self.pet.stock_added.connect(self.add_stock)
         self.pet.stock_removed.connect(self.remove_stock)
         self.alert_system.alert_triggered.connect(self.handle_alert)
@@ -52,7 +52,7 @@ class AStockPet:
             self.worker.stop()
         if not codes:
             return
-        self.worker = MarketWorker(self.market, codes, interval=3)  # 3秒更新
+        self.worker = MarketWorker(self.market, codes, interval=3)
         self.worker.quotes_updated.connect(self.update_quotes)
         self.worker.start()
 
@@ -60,7 +60,6 @@ class AStockPet:
         stocks = self.db.get_stocks()
         codes = [s['code'] for s in stocks]
         if not codes:
-            # 默认股票
             default_stocks = [
                 ('688808', '联讯仪器'),
                 ('688498', '源杰科技'),
@@ -73,7 +72,6 @@ class AStockPet:
             stocks = self.db.get_stocks()
             codes = [s['code'] for s in stocks]
 
-        # 更新桌宠的股票列表
         for stock in stocks:
             self.pet.stock_list.addItem(f"{stock['name']} ({stock['code']})")
 
@@ -81,10 +79,8 @@ class AStockPet:
 
     def update_quotes(self, quotes):
         print(f"[{time.strftime('%H:%M:%S')}] 行情更新")
-
         self.pet.update_quotes(quotes)
         self.alert_system.check_alerts(quotes)
-
         valid = [q for q in quotes if 'error' not in q]
         if valid:
             print(f"  监控 {len(valid)} 只股票")
@@ -116,10 +112,26 @@ class AStockPet:
         self.tray_icon.show()
 
     def quit(self):
+        """完全退出程序"""
+        print("正在退出...")
+
+        # 停止行情线程
         if self.worker:
             self.worker.stop()
+
+        # 停止桌宠行为
+        if hasattr(self.pet, 'behavior'):
+            self.pet.behavior.stop()
+
+        # 隐藏托盘
         self.tray_icon.hide()
-        QApplication.quit()
+
+        # 关闭窗口
+        self.pet.close()
+        self.settings_window.close()
+
+        # 强制结束进程
+        os._exit(0)
 
 
 def main():
@@ -137,9 +149,6 @@ def main():
     program.pet.show()
 
     print("✅ AStockPet 启动成功！")
-    print("   - 3秒刷新一次行情")
-    print("   - 双击桌宠展开股票管理")
-    print("   - 右键桌宠打开菜单")
 
     return app.exec()
 

@@ -360,9 +360,14 @@ class PetWindow(QWidget):
 
         menu.addSeparator()
         menu.addAction("隐藏桌宠", self.hide)
-        menu.addAction("退出", self.close)
+        menu.addAction("退出", self.force_quit)
 
         menu.exec_(event.globalPos())
+
+    def force_quit(self):
+        """强制退出"""
+        import os
+        os._exit(0)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
